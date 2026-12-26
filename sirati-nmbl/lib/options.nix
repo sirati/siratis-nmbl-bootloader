@@ -316,6 +316,25 @@ in
               when your layout doesn't expose EF02 partitions (rare).
             '';
           };
+
+          failOnLoaderError = lib.mkOption {
+            type = lib.types.bool;
+            default = true;
+            description = lib.mdDoc ''
+              Fail install-bootloader immediately if grub-install or bootctl
+              exits non-zero.
+            '';
+          };
+
+          grubLockEditing = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = lib.mdDoc ''
+              Lock interactive GRUB editing and command-line access by
+              configuring superusers with an unusable PBKDF2 hash and
+              marking the NMBL boot entry --unrestricted.
+            '';
+          };
         };
       };
       default = { };
@@ -1089,6 +1108,16 @@ in
           '';
         };
 
+        allowScratchDiskFormat = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          internal = true;
+          description = lib.mdDoc ''
+            VM test only. Permit non-minimal rescue init to format an exact-match
+            empty block device whose serial is literally NMBLSCRATCH.
+          '';
+        };
+
         compression = lib.mkOption {
           type = lib.types.enum [ "lz4hc" "zstd" "none" ];
           default = "lz4hc";
@@ -1312,6 +1341,16 @@ in
       };
     };
 
+    debug = {
+      allowKeyEcho = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = lib.mdDoc ''
+          Permit the nmbl.key_echo=1 kernel cmdline diagnostic trap.
+        '';
+      };
+    };
+
     paths = {
       nixProfilesDir = lib.mkOption {
         type = lib.types.path;
@@ -1332,11 +1371,12 @@ in
       };
 
       shell = lib.mkOption {
-        type = lib.types.path;
+        type = lib.types.nullOr lib.types.path;
         default = "/bin/sh";
         description = lib.mdDoc ''
           Path inside the initramfs to the emergency shell binary
-          (typically busybox `sh`) executed when /init bails out.
+          (typically busybox `sh`) executed when /init bails out, or `null`
+          to omit busybox and disable the in-initramfs emergency shell.
         '';
       };
     };

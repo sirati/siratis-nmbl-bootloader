@@ -11,7 +11,7 @@ use crate::ui::app::App;
 use crate::ui::console::Console;
 use crate::ui::{SessionInteraction, run_emergency_screen_with_app};
 #[cfg(feature = "remote-tui")]
-use crate::ui::{build_emergency_app, build_message, default_items};
+use crate::ui::{build_emergency_app, build_message, default_items_for};
 
 use super::dispatch_emergency_choice;
 
@@ -82,7 +82,7 @@ pub(super) async fn drive_recovery(
                 None => {
                     run_local_menu(
                         console,
-                        app_fallback(session),
+                        app_fallback(config, session),
                         config,
                         session,
                         emergency_timeout,
@@ -100,13 +100,13 @@ pub(super) async fn drive_recovery(
 /// produced an action. The original `app` was moved into the now-dropped
 /// local future, so we rebuild a parked-on-Emergency App.
 #[cfg(feature = "remote-tui")]
-fn app_fallback(session: &SessionInteraction) -> App<'static> {
+fn app_fallback(config: &Config, session: &SessionInteraction) -> App<'static> {
     let err = NmblError::Io {
         source: std::io::Error::other("recovery menu"),
         context: "emergency".to_string(),
     };
     let message = build_message(&err);
-    build_emergency_app(&message, &default_items(), session)
+    build_emergency_app(&message, &default_items_for(config), session)
 }
 
 /// The local re-entrant emergency picker loop. Extracted so the

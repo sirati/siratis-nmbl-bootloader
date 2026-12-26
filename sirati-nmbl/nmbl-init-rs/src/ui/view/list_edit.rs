@@ -80,7 +80,12 @@ pub fn render_list(frame: &mut Frame<'_>, data: &ListScreenData<'_>) {
         state.select(Some(data.selected_index.min(max_idx)));
     }
     frame.render_stateful_widget(list, body, &mut state);
-    let hint = "up/down select  Enter boot  e edit  p toggle params  s shell  q reboot";
+    let hint = match (data.enable_editor, data.allow_shell) {
+        (true, true) => "up/down select  Enter boot  e edit  p toggle params  s shell  q reboot",
+        (false, true) => "up/down select  Enter boot  p toggle params  s shell  q reboot",
+        (true, false) => "up/down select  Enter boot  e edit  p toggle params  q reboot",
+        (false, false) => "up/down select  Enter boot  p toggle params  q reboot",
+    };
     render_footer(frame, footer, hint);
 }
 

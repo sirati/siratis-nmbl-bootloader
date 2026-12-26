@@ -150,7 +150,8 @@ let
         sig_dir=${genSigsRootArg}/"$gen_id"
         mkdir -p "$sig_dir"
 
-        echo "  Signing generation $gen_id (kernel + initrd)..."
+        echo "  Signing generation $gen_id (kernel + initrd + cmdline)..."
+        ${nmblInitBin} --print-canonical-cmdline "$generation" > "$sig_dir/cmdline"
         ${signer.sign {
           domain = "gen-kernel";
           out = ''"$sig_dir/kernel${genSigSuffix}"'';
@@ -161,7 +162,12 @@ let
           out = ''"$sig_dir/initrd${genSigSuffix}"'';
           input = ''"$gen_initrd"'';
         }}
-        echo "  ✓ generation $gen_id signed -> $sig_dir/{kernel,initrd}${genSigSuffix}"
+        ${signer.sign {
+          domain = "gen-cmdline";
+          out = ''"$sig_dir/cmdline${genSigSuffix}"'';
+          input = ''"$sig_dir/cmdline"'';
+        }}
+        echo "  ✓ generation $gen_id signed -> $sig_dir/{kernel,initrd,cmdline}${genSigSuffix}"
 
         nmbl_live_gen_ids="$nmbl_live_gen_ids $gen_id"
       done

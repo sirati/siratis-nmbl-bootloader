@@ -39,6 +39,8 @@ pub enum GenBlob {
     Kernel,
     /// The generation's initrd image (`initrd<suffix>`).
     Initrd,
+    /// The generation's canonical kernel command line (`cmdline<suffix>`).
+    Cmdline,
 }
 
 impl GenBlob {
@@ -48,6 +50,7 @@ impl GenBlob {
         match self {
             Self::Kernel => "kernel",
             Self::Initrd => "initrd",
+            Self::Cmdline => "cmdline",
         }
     }
 }

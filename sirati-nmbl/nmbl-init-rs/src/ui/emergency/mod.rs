@@ -51,7 +51,7 @@ pub(crate) mod loop_driver;
 
 #[cfg(test)]
 pub(crate) use builders::likely_cause;
-pub(crate) use builders::{build_emergency_app, build_message, default_items};
+pub(crate) use builders::{build_emergency_app, build_message, default_items, default_items_for};
 
 /// Default countdown to auto-reboot when the operator is not present.
 pub(crate) const EMERGENCY_TIMEOUT: Duration = Duration::from_secs(30);

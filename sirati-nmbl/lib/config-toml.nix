@@ -72,8 +72,8 @@ let
   stagedBootActive = (import ./security-consts.nix { inherit lib; }).mkStagedBootActive config;
 
   # Absolute path the emergency shell forks at runtime (NMBL PID 1, in the
-  # initramfs). Mirrors the Rust `paths.shell` / preflight_shell check.
-  shellPath = toString cfg.paths.shell;
+  # initramfs), or null when the in-initramfs shell is disabled.
+  shellPath = if cfg.paths.shell == null then null else toString cfg.paths.shell;
 
   # The rescue handoff entrypoint baked into the external sfs:
   # `/init` for the full recovery system, `/bin/sh` (busybox) for the flat
@@ -194,6 +194,8 @@ let
     paths = {
       nix_profiles_dir = toString cfg.paths.nixProfilesDir;
       system_root = toString cfg.paths.systemRoot;
+    }
+    // lib.optionalAttrs (cfg.paths.shell != null) {
       shell = toString cfg.paths.shell;
     };
 
@@ -296,6 +298,11 @@ let
   # default (`initrd`) so the wire shape for embedded-background builds
   # stays unchanged. Mirrors how `rescue.sfs_path` is omitted at its
   # default basename.
+  // lib.optionalAttrs (cfg.debug.allowKeyEcho or false) {
+    debug = {
+      allow_key_echo = true;
+    };
+  }
   // lib.optionalAttrs cfg.splash.enable {
     splash =
       {
@@ -505,7 +512,7 @@ pkgs.runCommand "nmbl-config.toml"
     #     config does not. Runs against the SAME rawToml the bootloader
     #     ships, so a mismatch fails `nix build` before any install.
     ${nmblInit}/bin/nmbl-init --validate-nix-filesystem-closure=${fsClosureJson} --config-toml=config.toml
-  '' + lib.optionalString checkEmergencyShell ''
+  '' + lib.optionalString (checkEmergencyShell && shellPath != null) ''
     # 2. Target-aware emergency-shell check. `paths.shell` (${shellPath}) is
     #    execve'd by the emergency menu's Raw Shell while NMBL is PID 1 in
     #    the INITRAMFS (before any switch_root), so it must be a binary the

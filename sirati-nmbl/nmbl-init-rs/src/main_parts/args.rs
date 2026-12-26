@@ -34,6 +34,9 @@ pub(super) struct Args {
     /// signer and verifier share ONE id derivation. Mutually exclusive with
     /// the other early-exit modes.
     pub(super) print_gen_id: Option<PathBuf>,
+    /// `--print-canonical-cmdline=<link>`: print the canonical UTF-8 kernel
+    /// command line (no trailing newline) for install-time `gen-cmdline` signing.
+    pub(super) print_canonical_cmdline: Option<PathBuf>,
     /// Installer-side: initialise (or validate) state.bin under the
     /// given directory and exit. Mutually exclusive with
     /// `validate_config` and `boot_succeeded_dir`.
@@ -85,6 +88,7 @@ where
     let mut config_toml: Option<PathBuf> = None;
     let mut tools = ToolPaths::default();
     let mut print_gen_id: Option<PathBuf> = None;
+    let mut print_canonical_cmdline: Option<PathBuf> = None;
     #[cfg(feature = "stateful")]
     let mut init_state_dir: Option<PathBuf> = None;
     #[cfg(feature = "stateful")]
@@ -154,6 +158,12 @@ where
             && let Some(v) = iter.next()
         {
             print_gen_id = Some(PathBuf::from(v));
+        } else if let Some(rest) = arg.strip_prefix("--print-canonical-cmdline=") {
+            print_canonical_cmdline = Some(PathBuf::from(rest));
+        } else if arg == "--print-canonical-cmdline"
+            && let Some(v) = iter.next()
+        {
+            print_canonical_cmdline = Some(PathBuf::from(v));
         } else if let Some(value) = parse_stateful_flag(&arg, "--init-state", &mut iter)? {
             #[cfg(feature = "stateful")]
             {
@@ -203,6 +213,7 @@ where
         + u8::from(validate_closure.is_some())
         + fragment_mode
         + u8::from(print_gen_id.is_some())
+        + u8::from(print_canonical_cmdline.is_some())
         + stateful_modes;
     if early_exit_count > 1 {
         return Err(
@@ -229,6 +240,7 @@ where
         config_toml,
         tools,
         print_gen_id,
+        print_canonical_cmdline,
         #[cfg(feature = "stateful")]
         init_state_dir,
         #[cfg(feature = "stateful")]

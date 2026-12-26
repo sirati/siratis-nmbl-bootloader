@@ -74,7 +74,7 @@ use crate::log::NMBL_LOG_PATH;
 ///   `/mnt/system` prefix — sees a path that exists in its own namespace. If
 ///   `init_path` is somehow outside `system_root`, fall back to the raw path
 ///   with a warning rather than producing a broken cmdline.
-fn build_cmdline(
+pub fn build_cmdline(
     generation: &Generation,
     cmdline_override: Option<&str>,
     system_root: &Path,
@@ -108,6 +108,40 @@ fn build_cmdline(
     } else {
         format!("{joined} init={init_arg}")
     }
+}
+
+/// Compute the canonical kernel command line for a generation profile link or
+/// toplevel path on a booted system (where `system_root` is `/`). Used by
+/// `nmbl-init --print-canonical-cmdline <link>` so install-time signing and
+/// boot-time `DOMAIN_GEN_CMDLINE` verification hash the exact same UTF-8 bytes.
+pub fn canonical_cmdline_for_path(generation_path: &Path) -> Result<String> {
+    let toplevel =
+        std::fs::canonicalize(generation_path).map_err(|source| crate::error::NmblError::Io {
+            source,
+            context: format!("canonicalize generation path {}", generation_path.display()),
+        })?;
+    let params_path = toplevel.join("kernel-params");
+    let kernel_params: Vec<String> = match std::fs::read_to_string(&params_path) {
+        Ok(text) => text.split_ascii_whitespace().map(String::from).collect(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(source) => {
+            return Err(crate::error::NmblError::Io {
+                source,
+                context: format!("read {}", params_path.display()),
+            });
+        }
+    };
+    let generation = Generation {
+        number: 0,
+        profile_link: generation_path.to_path_buf(),
+        toplevel: toplevel.clone(),
+        kernel: toplevel.join("kernel"),
+        initrd: toplevel.join("initrd"),
+        init_path: generation_path.join("init"),
+        kernel_params,
+        label: String::new(),
+    };
+    Ok(build_cmdline(&generation, None, Path::new("/")))
 }
 
 /// Persist the byte-ring transcript to NMBL_LOG_PATH and return the
@@ -275,6 +309,25 @@ pub(crate) fn verify_measure_then_load(
     key_injections: &[KeyInjection],
     driver_images: &DriverImagesHandle,
 ) -> Result<String> {
+    if cmdline_override.is_some() {
+        #[cfg(feature = "secure-boot")]
+        if config.signing.enable && config.signing.enforce {
+            return Err(crate::error::NmblError::PolicyRefused {
+                cause: Box::new(crate::error::NmblError::Signature {
+                    stage: "cmdline-override",
+                    detail: "kernel cmdline override refused under enforced signing".to_string(),
+                }),
+            });
+        }
+        if !config.tui.enable_editor {
+            return Err(crate::error::NmblError::ConfigInvalid {
+                reason: "kernel cmdline editing is disabled by tui.enable_editor = false"
+                    .to_string(),
+                context: "kexec handoff".to_string(),
+            });
+        }
+    }
+
     // `mut` only when the secure-boot rollback block below can append to it;
     // a feature-free build never mutates it (avoids an unused-mut lint).
     #[cfg_attr(not(feature = "secure-boot"), allow(unused_mut))]

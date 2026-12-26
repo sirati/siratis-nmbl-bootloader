@@ -60,6 +60,8 @@ pub(crate) async fn run_selector_on_console(
     let mut app = App::new_in_session(generations, session);
     app.selected_index = default_index;
     app.show_kernel_params = config.tui.show_kernel_params;
+    app.enable_editor = config.editor_enabled();
+    app.allow_shell = config.paths.shell.is_some();
 
     // 1. Countdown phase. `timeout_ms` is the auto-boot budget in
     //    milliseconds; sub-second values are supported and the display

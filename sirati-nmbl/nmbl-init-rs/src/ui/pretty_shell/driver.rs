@@ -43,7 +43,13 @@ pub async fn run_pretty_shell(
         .saturating_sub(CHROME_ROWS)
         .max(PRETTY_SHELL_MIN_ROWS);
 
-    let child = spawn_shell(sealed, &config.paths.shell, cols, rows)?;
+    let Some(shell_path) = config.paths.shell.as_deref() else {
+        return Err(crate::error::NmblError::ConfigInvalid {
+            reason: "emergency shell is disabled (paths.shell is unset)".to_string(),
+            context: "pretty-shell spawn".to_string(),
+        });
+    };
+    let child = spawn_shell(sealed, shell_path, cols, rows)?;
     let mut state = PtyShellState::new(child, cols, rows);
 
     let outcome = drive(&mut state, console).await;

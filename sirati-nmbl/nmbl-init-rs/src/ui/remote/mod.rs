@@ -59,7 +59,7 @@ use crate::nmbl_warn;
 use crate::terminal::TerminalAction;
 use crate::ui::app::{App, SessionInteraction};
 use crate::ui::console::{Console, LatchingConsole, TtyConsole};
-use crate::ui::{build_emergency_app, build_message, default_items, resolve_emergency_timeout};
+use crate::ui::{build_emergency_app, build_message, default_items_for, resolve_emergency_timeout};
 
 mod driver;
 
@@ -283,7 +283,7 @@ async fn serve_session(
         context: "remote-tui".to_string(),
     };
     let message = build_message(&err);
-    let items = default_items();
+    let items = default_items_for(config);
     let mut app: App<'static> = build_emergency_app(&message, &items, &session);
     let emergency_timeout = resolve_emergency_timeout(config);
     let mut error_count: u32 = 0;

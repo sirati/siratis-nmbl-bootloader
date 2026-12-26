@@ -156,7 +156,13 @@ pub async fn run_relay(
     // execve's busybox; on return we own the master fd. The `sealed`
     // witness (threaded from `run_picker_session`) is required by type,
     // so this overlap-relay fork cannot happen before the seal.
-    let child = spawn_shell(sealed, &config.paths.shell, SHELL_COLS, SHELL_ROWS)?;
+    let Some(shell_path) = config.paths.shell.as_deref() else {
+        return Err(NmblError::ConfigInvalid {
+            reason: "emergency shell is disabled (paths.shell is unset)".to_string(),
+            context: "console relay spawn".to_string(),
+        });
+    };
+    let child = spawn_shell(sealed, shell_path, SHELL_COLS, SHELL_ROWS)?;
 
     if overlap {
         // Hand the framebuffer / kernel-VT back to the kernel for the

@@ -106,6 +106,17 @@ fn config_signing_disabled() -> Config {
 }
 
 #[test]
+fn cmdline_override_rejected_when_editor_disabled() {
+    let mut cfg = config_signing_disabled();
+    cfg.tui.enable_editor = false;
+    let g = gen_for(&["root=/dev/sda1"]);
+    let no_images = crate::imageload::DriverImagesHandle::empty();
+    let err = verify_measure_then_load(&cfg, &g, Some("init=/bin/sh"), &[], &no_images)
+        .expect_err("disabled editor must reject cmdline_override");
+    assert!(matches!(err, crate::error::NmblError::ConfigInvalid { .. }));
+}
+
+#[test]
 fn verify_proceeds_when_signing_disabled() {
     // signing.enable = false ⇒ the gate short-circuits to Proceed without
     // touching any sidecar. The verify step is Ok regardless of feature —
@@ -199,6 +210,23 @@ mod secure_boot {
         let mut cfg = toml::from_str::<Config>(&text).expect("config parses");
         cfg.runtime_boot_mountpoint = Some(boot.to_path_buf());
         cfg
+    }
+
+    #[test]
+    fn enforce_mode_cmdline_override_refused() {
+        let tmp = TempDir::new().expect("temp");
+        let boot = tmp.path().join("boot");
+        std::fs::create_dir_all(&boot).expect("boot dir");
+        let cfg = config_with_posture(&boot, true, true);
+        let g = on_disk_generation(tmp.path());
+        let no_images = crate::imageload::DriverImagesHandle::empty();
+
+        let err = verify_measure_then_load(&cfg, &g, Some("init=/bin/sh"), &[], &no_images)
+            .expect_err("enforce mode must refuse cmdline_override");
+        assert!(
+            matches!(err, NmblError::PolicyRefused { .. }),
+            "expected PolicyRefused, got {err:?}",
+        );
     }
 
     #[test]

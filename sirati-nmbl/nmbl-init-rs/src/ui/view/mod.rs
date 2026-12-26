@@ -55,6 +55,8 @@ pub struct ListScreenData<'a> {
     /// `Some(n)` while auto-booting; `None` once cancelled by a keypress.
     pub countdown_remaining_secs: Option<u64>,
     pub show_kernel_params: bool,
+    pub enable_editor: bool,
+    pub allow_shell: bool,
 }
 
 /// State needed to render the cmdline-editor screen.

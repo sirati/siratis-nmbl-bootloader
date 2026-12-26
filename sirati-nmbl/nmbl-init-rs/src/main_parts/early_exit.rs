@@ -100,6 +100,22 @@ pub(super) fn handle_early_exit_modes(args: &Args) -> Option<ExitCode> {
         });
     }
 
+    if let Some(path) = args.print_canonical_cmdline.as_deref() {
+        return Some(match nmbl_init::boot::canonical_cmdline_for_path(path) {
+            Ok(cmdline) => {
+                print!("{cmdline}");
+                ExitCode::from(0)
+            }
+            Err(err) => {
+                eprintln!(
+                    "nmbl-init: --print-canonical-cmdline failed for {}: {err}",
+                    path.display()
+                );
+                ExitCode::from(1)
+            }
+        });
+    }
+
     // NixOS-only sandbox check: the toml must MATCH the NixOS filesystem
     // closure JSON. `config_toml` is guaranteed present by arg parsing.
     if let Some(json) = args.validate_closure.as_deref() {

@@ -360,7 +360,7 @@ let
     inherit pkgs lib;
     contents = cfg.rescue.squashfsContents;
     fullSystem = {
-      inherit (cfg.rescue.fullSystem) enable minimal compression console packages;
+      inherit (cfg.rescue.fullSystem) enable minimal allowScratchDiskFormat compression console packages;
       # The module closure for NMBL's kernel (its /lib/modules + /lib/firmware
       # are staged into the image). Always staged, with or without a
       # networking stage, so the image does not depend on that choice.
@@ -397,7 +397,7 @@ let
   # `none` mode halts with a banner and never reaches the menu shell, so it
   # stays busybox-free.
   emergencyShellContents =
-    lib.optional (cfg.rescue.mode == "embedded" || cfg.rescue.mode == "external") {
+    lib.optional (cfg.paths.shell != null && (cfg.rescue.mode == "embedded" || cfg.rescue.mode == "external")) {
       object = "${pkgs.busybox}/bin/busybox";
       symlink = "/bin/sh";
     };
@@ -427,9 +427,9 @@ let
     networkStage = nmblNetworkStage;
     rescueTools = nmblRescueTools;
     inherit rescueSystem;
-    # `none` mode ships no emergency shell on purpose (the emergency path
-    # halts with a banner), so do not assert paths.shell is staged there.
-    checkEmergencyShell = cfg.rescue.mode != "none";
+    # `none` mode or `paths.shell = null` ships no emergency shell on purpose,
+    # so do not assert paths.shell is staged there.
+    checkEmergencyShell = cfg.rescue.mode != "none" && cfg.paths.shell != null;
   };
 
   mkBootSetConfig = slot:
@@ -458,7 +458,7 @@ let
       networkStage = nmblNetworkStage;
       rescueTools = nmblRescueTools;
       inherit rescueSystem;
-      checkEmergencyShell = cfg.rescue.mode != "none";
+      checkEmergencyShell = cfg.rescue.mode != "none" && cfg.paths.shell != null;
     };
 
   mkBootSetSource = slot:

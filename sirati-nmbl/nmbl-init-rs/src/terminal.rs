@@ -206,7 +206,7 @@ impl EmergencyBanner {
     /// without duplicating the field-by-field initialiser.
     pub fn new(config: &Config, err: NmblError) -> Self {
         Self {
-            shell_path: config.paths.shell.clone(),
+            shell_path: config.paths.shell.clone().unwrap_or_default(),
             err,
         }
     }

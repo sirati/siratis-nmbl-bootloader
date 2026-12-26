@@ -220,6 +220,8 @@ fn list_data<'a>(app: &'a App<'a>) -> ListScreenData<'a> {
         selected_index: app.selected_index,
         countdown_remaining_secs: app.countdown_remaining_secs,
         show_kernel_params: app.show_kernel_params,
+        enable_editor: app.enable_editor,
+        allow_shell: app.allow_shell,
     }
 }
 

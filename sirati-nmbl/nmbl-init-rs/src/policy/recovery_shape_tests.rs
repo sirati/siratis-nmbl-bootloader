@@ -84,7 +84,7 @@ fn idx(order: &[Step], target: &Step) -> Option<usize> {
 fn recovery_cfg_embedded() -> Config {
     let mut cfg = Config::recovery_default();
     cfg.rescue.mode = RescueMode::Embedded;
-    cfg.paths.shell = PathBuf::from("/bin/recovery-shape-shell");
+    cfg.paths.shell = Some(PathBuf::from("/bin/recovery-shape-shell"));
     cfg
 }
 

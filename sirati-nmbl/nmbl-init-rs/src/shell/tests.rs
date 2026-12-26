@@ -105,7 +105,7 @@ fn drop_to_emergency_shell_choice_cancels_picker_then_reboots() {
     // architectural change.
     let mut config = Config::recovery_default();
     config.rescue.mode = RescueMode::Embedded;
-    config.paths.shell = PathBuf::from("/bin/test-emergency-shell");
+    config.paths.shell = Some(PathBuf::from("/bin/test-emergency-shell"));
 
     let console: Box<dyn Console> = Box::new(ScriptedConsole::new(vec![
         // Emergency menu: 's' hotkey commits Raw Shell.

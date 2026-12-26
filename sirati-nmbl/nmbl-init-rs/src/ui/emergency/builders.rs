@@ -103,23 +103,29 @@ fn cause_for(err: &NmblError) -> Option<&'static str> {
 /// `Verify kexec readiness` actions are unconditional: they only need
 /// the existing phase 3/4/5 plumbing already in the binary.
 pub(crate) fn default_items() -> Vec<EmergencyItem> {
-    // `mut` is conditionally used (the `insert` below is feature-gated);
-    // suppress the unused_mut warning on no-feature builds without
-    // duplicating the vec literal.
-    #[cfg_attr(not(feature = "pretty-shell"), allow(unused_mut))]
+    default_items_with_shell(true)
+}
+
+pub(crate) fn default_items_for(config: &crate::config::Config) -> Vec<EmergencyItem> {
+    default_items_with_shell(config.paths.shell.is_some())
+}
+
+fn default_items_with_shell(allow_shell: bool) -> Vec<EmergencyItem> {
     let mut items = vec![EmergencyItem {
         label: "Reboot",
         choice: EmergencyChoice::Reboot,
     }];
-    #[cfg(feature = "pretty-shell")]
-    items.push(EmergencyItem {
-        label: "Pretty Shell",
-        choice: EmergencyChoice::PrettyShell,
-    });
-    items.push(EmergencyItem {
-        label: "Raw Shell",
-        choice: EmergencyChoice::RawShell,
-    });
+    if allow_shell {
+        #[cfg(feature = "pretty-shell")]
+        items.push(EmergencyItem {
+            label: "Pretty Shell",
+            choice: EmergencyChoice::PrettyShell,
+        });
+        items.push(EmergencyItem {
+            label: "Raw Shell",
+            choice: EmergencyChoice::RawShell,
+        });
+    }
     items.push(EmergencyItem {
         label: "Retry boot from config",
         choice: EmergencyChoice::RetryBoot,

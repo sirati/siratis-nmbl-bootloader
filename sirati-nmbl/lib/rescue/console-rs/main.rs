@@ -32,12 +32,21 @@ fn prepare_terminal(file: &std::fs::File, tty: &str) -> Result<(), String> {
     Ok(())
 }
 
+// Architecture-exact Linux O_NOFOLLOW and O_NOCTTY constants (aarch64/arm use
+// 0o100000 for O_NOFOLLOW, while x86_64/riscv64 use 0o400000).
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const LINUX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86", target_arch = "riscv64")))]
+const LINUX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(target_os = "linux")]
+const LINUX_O_NOCTTY: i32 = 0o400;
+
 fn shell(tty: &str, setsid: &str, bash: &str) -> Result<(), String> {
     // /dev/console cannot become a controlling terminal. Open the actual
     // device; setsid forks a new session and explicitly acquires it with
     // TIOCSCTTY before Bash establishes foreground process groups.
-    let input = OpenOptions::new().read(true).write(true).custom_flags(0x20000 | 0x100)
-        .open(format!("/dev/{tty}")).map_err(|e| e.to_string())?; // O_NOFOLLOW | O_NOCTTY
+    let input = OpenOptions::new().read(true).write(true).custom_flags(LINUX_O_NOFOLLOW | LINUX_O_NOCTTY)
+        .open(format!("/dev/{tty}")).map_err(|e| e.to_string())?;
     if !input.metadata().map_err(|e| e.to_string())?.file_type().is_char_device() {
         return Err("console is not a character device".into());
     }

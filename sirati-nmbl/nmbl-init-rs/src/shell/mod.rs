@@ -83,7 +83,7 @@ use crate::terminal::TerminalAction;
 use crate::ui::app::App;
 use crate::ui::console::{Console, open_console};
 use crate::ui::{
-    SessionInteraction, build_emergency_app, build_message, default_items,
+    SessionInteraction, build_emergency_app, build_message, default_items_for,
     resolve_emergency_timeout,
 };
 
@@ -141,7 +141,7 @@ pub async fn drop_to_emergency(
     //      top of the menu via `app.modal` so the menu remains visible
     //      behind the dialog.
     let message = build_message(&err);
-    let items = default_items();
+    let items = default_items_for(config);
     // `App<'static>` so the emergency-action sub-flows can pass `app`
     // to `BootReporter::overlay`, which requires an inner-`'static`
     // bound. `build_emergency_app(&[])` uses an empty generations

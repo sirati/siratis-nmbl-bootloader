@@ -216,6 +216,7 @@ fn verify_signature(
 ) -> std::result::Result<Option<[u8; 64]>, NetAttemptOutcome> {
     use std::os::fd::AsFd;
 
+    // signing safety: signing is explicitly disabled in the baked config.
     if !config.signing.enable {
         return Ok(None);
     }

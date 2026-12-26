@@ -20,7 +20,10 @@ use crate::terminal::TerminalAction;
 /// where the configured shell path or argv contains an interior NUL
 /// — execve cannot proceed and the caller halts with a banner.
 pub fn exec_embedded(config: &Config, cause: NmblError) -> Result<TerminalAction> {
-    let shell_path = config.paths.shell.as_path();
+    let Some(shell_path) = config.paths.shell.as_deref() else {
+        crate::nmbl_warn!("embedded rescue requested but paths.shell is unset; rebooting");
+        return Ok(TerminalAction::Reboot);
+    };
     let argv0_bytes: Vec<u8> = shell_path
         .file_name()
         .map(|n| n.as_encoded_bytes().to_vec())

@@ -81,6 +81,23 @@ fn domain_cross_reject() {
         other => panic!("expected a domain-mismatch Signature error, got {other:?}"),
     }
 
+    // Same key, same digest, verified under the CMDLINE domain ⇒ reject.
+    let err = verify_digest(
+        &d,
+        crate::sig::verify::DOMAIN_GEN_CMDLINE,
+        &sc,
+        &keys,
+        VerifyPolicy::Enforce,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err,
+        NmblError::Signature {
+            stage: "domain-mismatch",
+            ..
+        }
+    ));
+
     // Sanity: it DOES verify under its own (kernel) domain.
     verify_digest(&d, DOMAIN_GEN_KERNEL, &sc, &keys, VerifyPolicy::Enforce).unwrap();
 }

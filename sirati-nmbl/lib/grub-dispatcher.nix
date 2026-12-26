@@ -4,14 +4,19 @@ let
   generation = cfg.generationImage;
   storeMount = if generation.stage1Store == null then "/boot" else generation.stage1Store.targetMountPoint;
   relativeState = lib.removePrefix "${if storeMount == "/" then "" else storeMount}/" generation.stateRoot;
+  lockEditing = cfg.bootstrapper.grubLockEditing or false;
 in
 
 pkgs.writeText "nmbl-grub.cfg" ''
   set timeout=${toString loaderArgs.timeout}
   set default=${loaderArgs.default}
+  ${lib.optionalString lockEditing ''
+  set superusers="nmbl-locked"
+  password_pbkdf2 nmbl-locked grub.pbkdf2.sha512.10000.00.00
+  ''}
   ${loaderArgs.extraConfig}
 
-  menuentry "NMBL Bootloader" {
+  menuentry "NMBL Bootloader"${lib.optionalString lockEditing " --unrestricted"} {
   ${if generation.enable && generation.bootstrapUpdates then ''
     search --file --set=nmblroot /${relativeState}/active/bootstrap-kernel
     set root=$nmblroot

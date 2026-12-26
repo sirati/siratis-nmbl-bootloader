@@ -69,6 +69,27 @@ fn list_e_transitions_to_editing_with_joined_params() {
 }
 
 #[test]
+fn list_e_ignored_when_editor_disabled() {
+    let gens = vec![fake_gen(42, &["quiet"])];
+    let mut app = App::new(&gens);
+    app.enable_editor = false;
+
+    assert!(!app.on_key(press(KeyCode::Char('e'))));
+    assert!(matches!(app.screen, Screen::List));
+    assert!(app.decision.is_none());
+}
+
+#[test]
+fn list_s_ignored_when_shell_disabled() {
+    let gens = vec![fake_gen(42, &["quiet"])];
+    let mut app = App::new(&gens);
+    app.allow_shell = false;
+
+    assert!(!app.on_key(press(KeyCode::Char('s'))));
+    assert!(app.decision.is_none());
+}
+
+#[test]
 fn list_s_sets_shell_decision_and_returns_true() {
     let gens = vec![fake_gen(1, &[])];
     let mut app = App::new(&gens);

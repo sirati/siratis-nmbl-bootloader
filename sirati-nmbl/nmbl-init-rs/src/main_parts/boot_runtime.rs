@@ -135,6 +135,10 @@ async fn run_key_echo_diagnostic(
             format_chain(&e as &dyn std::error::Error)
         );
     }
+    if config.paths.shell.is_none() {
+        nmbl_info!("key-echo diagnostic terminated with paths.shell unset; rebooting");
+        return Ok(TerminalAction::Reboot);
+    }
     // Hand the live console down to drop_to_emergency so the emergency UI
     // paints through the same backend.
     Ok(nmbl_init::shell::drop_to_emergency(console, &config, err, &session, sender).await)
@@ -335,7 +339,7 @@ pub(crate) async fn run_boot_inside_runtime(
     // pressed" flag survives this (see `ui::early_key_tap`), and from here the
     // session latch driven by `LatchingConsole` covers presence.
     nmbl_init::ui::early_key_tap::disarm();
-    if cmdline_has_key_echo_flag() {
+    if config.debug.allow_key_echo && cmdline_has_key_echo_flag() {
         // The key-echo diagnostic drops into the emergency shell, so the
         // driver images are LEFT MOUNTED for inspection (FIX-55): they carry
         // no secrets, so leaving them mounted into a shell is safe.

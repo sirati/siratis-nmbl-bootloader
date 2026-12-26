@@ -18,9 +18,9 @@ const REQUIRED: [&str; 5] = [
     "gen-initrd",
     "rescue-sfs",
 ];
-/// Present only when the host ships them: the rescue networking stage and the
-/// rescue tools image.
-const OPTIONAL: [&str; 2] = ["network-stage", "rescue-tools"];
+/// Present only when the host ships them: the rescue networking stage, the
+/// rescue tools image, or a detached canonical kernel command line.
+const OPTIONAL: [&str; 3] = ["network-stage", "rescue-tools", "gen-cmdline"];
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Request<'a> {

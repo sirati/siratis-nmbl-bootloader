@@ -41,7 +41,7 @@ pub use bootstrap::{
 };
 pub use driver_image::{DriverImageSpec, DriverImagesConfig};
 pub use entries::{Activation, ActivationKind, FilesystemEntry};
-pub use general::{General, KernelModules};
+pub use general::{DebugConfig, General, KernelModules};
 #[cfg(feature = "secure-boot")]
 pub use generation_image::GenerationImageConfig;
 pub use paths::Paths;
@@ -99,6 +99,9 @@ pub struct Config {
 
     #[serde(default)]
     pub emergency_shell: EmergencyShellConfig,
+
+    #[serde(default)]
+    pub debug: DebugConfig,
 
     /// Top-level `[stateful]` table that gates the rollback flow. Absent
     /// in non-stateful builds and in stateful builds whose Nix config did
@@ -302,6 +305,18 @@ impl Config {
         Ok(())
     }
 
+    /// Effective cmdline-editor permission: honors `tui.enable_editor` and
+    /// unconditionally disables interactive cmdline editing when signature
+    /// enforcement is active.
+    #[must_use]
+    pub fn editor_enabled(&self) -> bool {
+        #[cfg(feature = "secure-boot")]
+        if self.signing.enable && self.signing.enforce {
+            return false;
+        }
+        self.tui.enable_editor
+    }
+
     /// Resolve the runtime mountpoint of the boot partition — the writable
     /// FAT/ESP that carries the per-generation signature sidecars
     /// (`<boot>/nmbl/sigs/<gen-id>/…`), the rescue sentinel, and the rescue
@@ -373,6 +388,7 @@ impl Config {
             splash: Splash::default(),
             rescue: RescueConfig::default(),
             emergency_shell: EmergencyShellConfig::default(),
+            debug: DebugConfig::default(),
             #[cfg(feature = "stateful")]
             stateful: None,
             // ───────────── secure/staged-boot recovery_default anchor ─────────

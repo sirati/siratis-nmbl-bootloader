@@ -71,7 +71,9 @@ pub use app::{
     App, BootStatusData, Decision, EmergencyChoice, EmergencyItem, ModalKind, Screen,
     SessionInteraction, SkipSelector,
 };
-pub(crate) use emergency::{build_emergency_app, build_message, default_items};
+#[cfg(test)]
+pub(crate) use emergency::default_items;
+pub(crate) use emergency::{build_emergency_app, build_message, default_items_for};
 pub use emergency::{
     resolve_emergency_timeout, run_emergency_screen, run_emergency_screen_with_app,
 };

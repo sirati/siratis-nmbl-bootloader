@@ -159,11 +159,17 @@ fn fire_and_forget_spawn(
     config: &Config,
     targets: &[PathBuf],
 ) -> Result<()> {
+    let Some(shell_path) = config.paths.shell.as_deref() else {
+        return Err(crate::error::NmblError::ConfigInvalid {
+            reason: "emergency shell is disabled (paths.shell is unset)".to_string(),
+            context: "console picker spawn".to_string(),
+        });
+    };
     for t in targets {
         // The `sealed` witness (threaded from `run_picker_session`) is
         // required by type, so this fire-and-forget fork cannot happen
         // before the seal capped the PCR + closed every mapper.
-        match crate::sys::pty::spawn_shell_on_tty(sealed, &config.paths.shell, t) {
+        match crate::sys::pty::spawn_shell_on_tty(sealed, shell_path, t) {
             Ok(_) => {}
             Err(e) => {
                 nmbl_warn!(

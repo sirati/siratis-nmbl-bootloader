@@ -9,6 +9,7 @@
 # `${modulesFragment}` line at column 0, which anchors the indented-string dedent
 # to zero so every other line keeps its literal indentation.
 {
+  lib,
   bash,
   cacert,
   coreutils,
@@ -20,6 +21,7 @@
   openssh,
   utilLinux,
   modulesFragment,
+  allowScratchDiskFormat ? false,
 }:
 ''
     #!${bash}/bin/bash
@@ -143,33 +145,33 @@ ${modulesFragment}
         | ${gnused}/bin/sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
     }
 
+    scratch_ready=""
+${lib.optionalString allowScratchDiskFormat ''
     scratch_dev=""
     for blk in /sys/block/nvme*n1 /sys/block/vd* /sys/block/sd*; do
       [ -e "$blk" ] || continue
       bn=$(${coreutils}/bin/basename "$blk")
       ser=$(read_block_serial "$bn")
       log "block /dev/$bn serial='$ser'"
-      case "$ser" in
-        *NMBLSCRATCH*)
-          cand="/dev/$bn"
-          if [ -b "$cand" ]; then scratch_dev="$cand"; break; fi
-          ;;
-      esac
+      if [ "$ser" = "NMBLSCRATCH" ]; then
+        cand="/dev/$bn"
+        if [ -b "$cand" ]; then scratch_dev="$cand"; break; fi
+      fi
     done
 
-    scratch_ready=""
     if [ -n "$scratch_dev" ]; then
       # SAFETY GATE: re-read the resolved device's serial via the same corrected
-      # sysfs path and confirm it contains NMBLSCRATCH before touching it. The
-      # recovery-target disks (the btrfs RAID nvme0/nvme1) MUST NEVER be
-      # formatted, so we never mkfs a device whose serial does not match.
+      # sysfs path, require an exact NMBLSCRATCH match, and verify blkid finds
+      # no existing filesystem or partition table signature before formatting.
       devname=$(${coreutils}/bin/basename "$scratch_dev")
       devserial=$(read_block_serial "$devname")
-      case "$devserial" in
-        *NMBLSCRATCH*)
+      if [ "$devserial" = "NMBLSCRATCH" ]; then
+        if [ -n "$(${utilLinux}/bin/blkid -o value "$scratch_dev" 2>/dev/null || true)" ]; then
+          log "WARNING: device $scratch_dev already carries a filesystem or partition signature; NOT formatting; falling back to RAM scratch"
+        else
           sz=$(${coreutils}/bin/cat "/sys/block/$devname/size" 2>/dev/null || echo 0)
           sz_mib=$(( sz / 2048 ))
-          log "found dedicated scratch disk $scratch_dev (serial NMBLSCRATCH, ~''${sz_mib} MiB); formatting ext4"
+          log "found dedicated empty scratch disk $scratch_dev (serial NMBLSCRATCH, ~''${sz_mib} MiB); formatting ext4"
           if ${e2fsprogs}/bin/mkfs.ext4 -q -F -O '^has_journal' "$scratch_dev"; then
             if ${utilLinux}/bin/mount "$scratch_dev" /run/scratch; then
               log "scratch backing: DISK $scratch_dev (serial NMBLSCRATCH) mounted at /run/scratch"
@@ -180,14 +182,14 @@ ${modulesFragment}
           else
             log "WARNING: mkfs.ext4 on scratch disk $scratch_dev failed; falling back to RAM scratch"
           fi
-          ;;
-        *)
-          log "WARNING: device $scratch_dev serial mismatch ('$devserial' lacks NMBLSCRATCH); NOT formatting; falling back to RAM scratch"
-          ;;
-      esac
+        fi
+      else
+        log "WARNING: device $scratch_dev serial mismatch ('$devserial' != 'NMBLSCRATCH'); NOT formatting; falling back to RAM scratch"
+      fi
     else
       log "no NMBLSCRATCH disk found; using RAM-backed tmpfs scratch"
     fi
+''}
 
     if [ -z "$scratch_ready" ]; then
       # RAM-backed fallback. Size the sparse ext4 image from available RAM: it

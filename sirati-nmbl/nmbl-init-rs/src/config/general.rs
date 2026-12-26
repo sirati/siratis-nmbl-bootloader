@@ -107,3 +107,13 @@ pub struct KernelModules {
 pub(super) fn default_modules_dir() -> PathBuf {
     PathBuf::from("/lib/modules")
 }
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DebugConfig {
+    /// Gate for the `nmbl.key_echo=1` diagnostic trap on the kernel cmdline.
+    /// Defaults to `false` so production systems cannot be diverted into the
+    /// diagnostic screen via a kernel parameter.
+    #[serde(default)]
+    pub allow_key_echo: bool,
+}

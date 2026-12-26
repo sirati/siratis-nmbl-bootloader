@@ -295,7 +295,7 @@ pkgs.writeScript "install-nmbl-bootloader" ''
 
         for disk in "''${boot_disks[@]}"; do
           echo "Installing GRUB (GPT+BIOS mode) to $disk..."
-          ${pkgs.grub2}/bin/grub-install --target=i386-pc "$disk" || true
+          ${pkgs.grub2}/bin/grub-install --target=i386-pc "$disk"${lib.optionalString (!(bootstrapper.failOnLoaderError or true)) " || true"}
           echo "✓ GRUB bootloader installed to $disk"
         done
   ''}
@@ -320,7 +320,7 @@ pkgs.writeScript "install-nmbl-bootloader" ''
           GRUB_INSTALL_ARGS="$GRUB_INSTALL_ARGS --removable"
         ''}
 
-        ${pkgs.grub2_efi}/bin/grub-install $GRUB_INSTALL_ARGS || true
+        ${pkgs.grub2_efi}/bin/grub-install $GRUB_INSTALL_ARGS${lib.optionalString (!(bootstrapper.failOnLoaderError or true)) " || true"}
 
         # Copy GRUB EFI to fallback location for UEFI firmware boot
         # UEFI looks for /EFI/BOOT/BOOTX64.EFI when no NVRAM entries exist
@@ -365,7 +365,7 @@ pkgs.writeScript "install-nmbl-bootloader" ''
           BOOTCTL_ARGS="$BOOTCTL_ARGS --no-variables"
         ''}
 
-        ${pkgs.systemd}/bin/bootctl $BOOTCTL_ARGS || true
+        ${pkgs.systemd}/bin/bootctl $BOOTCTL_ARGS${lib.optionalString (!(bootstrapper.failOnLoaderError or true)) " || true"}
 
         # Copy systemd-boot EFI binary directly from Nix store.
         # bootctl install may fail silently (--graceful) when /boot is on an

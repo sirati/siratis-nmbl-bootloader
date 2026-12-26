@@ -7,6 +7,8 @@
 mod handoff;
 mod handoff_load;
 
+pub use handoff::{build_cmdline, canonical_cmdline_for_path};
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

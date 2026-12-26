@@ -1481,12 +1481,16 @@
           _module.args.mkNmblCtl = mkNmblCtl;
         };
 
+      nixosModules.headlessServer = ./lib/profiles/headless-server.nix;
+
       # Installer-available host tools. `nmbl-tpm-enroll` seals a LUKS volume
       # key to the TPM bound to NMBL's measured-boot PCRs (11+7); run it once,
       # after the box has first-booted the installed system, against the LUKS
       # header. It is asserted ABSENT from the initramfs closure (it never ships
       # in NMBL's boot environment). Build with `nix build .#nmbl-tpm-enroll`.
       packages.${system} = {
+        nmbl-sign = nmblSign;
+        nmblctl = nmblCtl;
         nmbl-tpm-enroll = nmblTpmEnroll;
         nmbl-boot-update = nmblBootUpdate;
         nmbl-erofsctl = nmblErofsCtl;

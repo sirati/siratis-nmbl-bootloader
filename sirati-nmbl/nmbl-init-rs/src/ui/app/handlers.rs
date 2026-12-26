@@ -155,6 +155,8 @@ impl<'a> App<'a> {
                 self.generations,
                 &mut self.screen,
                 &mut self.show_kernel_params,
+                self.enable_editor,
+                self.allow_shell,
                 &mut self.decision,
             ),
             Screen::Editing { .. } => {
@@ -219,11 +221,19 @@ impl<'a> App<'a> {
                 true
             }
             #[cfg(feature = "pretty-shell")]
-            KeyCode::Char('p') => {
+            KeyCode::Char('p')
+                if items
+                    .iter()
+                    .any(|item| item.choice == EmergencyChoice::PrettyShell) =>
+            {
                 *chosen = Some(EmergencyChoice::PrettyShell);
                 true
             }
-            KeyCode::Char('s') => {
+            KeyCode::Char('s')
+                if items
+                    .iter()
+                    .any(|item| item.choice == EmergencyChoice::RawShell) =>
+            {
                 *chosen = Some(EmergencyChoice::RawShell);
                 true
             }
@@ -245,12 +255,18 @@ impl<'a> App<'a> {
         }
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "list key reducer splits App borrows cleanly"
+    )]
     pub(super) fn handle_list_key(
         code: KeyCode,
         selected_index: &mut usize,
         generations: &[crate::generations::Generation],
         screen: &mut Screen,
         show_kernel_params: &mut bool,
+        enable_editor: bool,
+        allow_shell: bool,
         decision: &mut Option<Decision>,
     ) -> bool {
         let last_idx = generations.len().saturating_sub(1);
@@ -279,6 +295,9 @@ impl<'a> App<'a> {
                 true
             }
             KeyCode::Char('e') => {
+                if !enable_editor {
+                    return false;
+                }
                 let buffer = generations
                     .get(*selected_index)
                     .map(|g| g.kernel_params.join(" "))
@@ -294,6 +313,9 @@ impl<'a> App<'a> {
                 false
             }
             KeyCode::Char('s') => {
+                if !allow_shell {
+                    return false;
+                }
                 *decision = Some(Decision::Shell);
                 true
             }

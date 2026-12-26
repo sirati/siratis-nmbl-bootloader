@@ -11,8 +11,8 @@ pub struct Paths {
     #[serde(default = "default_system_root")]
     pub system_root: PathBuf,
 
-    #[serde(default = "default_shell")]
-    pub shell: PathBuf,
+    #[serde(default)]
+    pub shell: Option<PathBuf>,
 }
 
 impl Default for Paths {
@@ -20,7 +20,7 @@ impl Default for Paths {
         Self {
             nix_profiles_dir: default_nix_profiles_dir(),
             system_root: default_system_root(),
-            shell: default_shell(),
+            shell: Some(default_shell()),
         }
     }
 }

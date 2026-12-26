@@ -158,10 +158,16 @@ pub(super) async fn select_and_act(
                 driver_images,
             )
         }
-        Decision::Shell => Err(NmblError::Io {
-            source: std::io::Error::other("operator chose emergency shell"),
-            context: "TUI selector".to_string(),
-        }),
+        Decision::Shell => {
+            if config.paths.shell.is_none() {
+                nmbl_warn!("emergency shell requested but paths.shell is unset; rebooting");
+                return Ok(TerminalAction::Reboot);
+            }
+            Err(NmblError::Io {
+                source: std::io::Error::other("operator chose emergency shell"),
+                context: "TUI selector".to_string(),
+            })
+        }
         Decision::Reboot => {
             nmbl_info!("operator chose reboot");
             Ok(TerminalAction::Reboot)

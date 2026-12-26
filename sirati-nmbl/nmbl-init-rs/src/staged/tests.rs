@@ -49,7 +49,10 @@ fn merge_applies_a_valid_fragment() {
     assert_eq!(config.filesystems.len(), 1, "filesystems table replaced");
     assert_eq!(config.filesystems[0].mountpoint.to_str(), Some("/data"));
     // A table the fragment did NOT mention is untouched.
-    assert_eq!(config.paths.shell.to_str(), Some("/bin/base-sh"));
+    assert_eq!(
+        config.paths.shell.as_deref().and_then(|p| p.to_str()),
+        Some("/bin/base-sh")
+    );
 }
 
 #[test]
@@ -65,7 +68,10 @@ fn merge_leaves_base_untouched_on_none_tables() {
     assert_eq!(config.general.timeout_ms, 4242);
     assert_eq!(config.filesystems.len(), 1);
     assert_eq!(config.filesystems[0].device.as_str(), "/dev/sda1");
-    assert_eq!(config.paths.shell.to_str(), Some("/bin/base-sh"));
+    assert_eq!(
+        config.paths.shell.as_deref().and_then(|p| p.to_str()),
+        Some("/bin/base-sh")
+    );
 }
 
 #[test]
@@ -130,7 +136,7 @@ fn merge_rollback_restores_every_swapped_table() {
 
     assert_eq!(config.general.timeout_ms, 4242, "general rolled back");
     assert_eq!(
-        config.paths.shell.to_str(),
+        config.paths.shell.as_deref().and_then(|p| p.to_str()),
         Some("/bin/base-sh"),
         "paths rolled back even though it was valid"
     );

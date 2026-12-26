@@ -398,7 +398,7 @@ mod tests {
         // point of the type-driven flow.
         let mut cfg = Config::recovery_default();
         cfg.rescue.mode = RescueMode::Embedded;
-        cfg.paths.shell = PathBuf::from("/bin/test-embedded-shell");
+        cfg.paths.shell = Some(PathBuf::from("/bin/test-embedded-shell"));
         let console: Box<dyn Console> = Box::new(crate::ui::console::NoopConsole::new());
         let cause = NmblError::Io {
             source: std::io::Error::other("synthetic"),

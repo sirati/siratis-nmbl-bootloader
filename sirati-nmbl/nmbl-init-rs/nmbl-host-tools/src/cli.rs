@@ -37,7 +37,7 @@ USAGE:
   nmbl-sign sign-image …   (alias of `sign`)
 
 ALG:    ml-dsa-65 | ml-dsa-87
-ROLE:   gen-kernel | gen-initrd | driver-image | staged-fragment |
+ROLE:   gen-kernel | gen-initrd | gen-cmdline | driver-image | staged-fragment |
         priority-file | rescue-sfs | boot-config | network-stage |
         rescue-tools | generation-image
 OUT:    sidecar path; defaults to <INPUT>.sig

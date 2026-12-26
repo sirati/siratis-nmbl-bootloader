@@ -237,7 +237,7 @@ pub(super) async fn run_emergency(
 ) -> Result<()> {
     let mut config = Config::recovery_default();
     if let Some(shell) = args.first() {
-        config.paths.shell = std::path::PathBuf::from(shell);
+        config.paths.shell = Some(std::path::PathBuf::from(shell));
     }
     // drop_to_emergency owns its console; hand it a fresh boxed
     // MockConsole (same stdin/stdout this process already uses). We are

@@ -42,6 +42,7 @@
   fullSystem ? {
     enable = false;
     minimal = false;
+    allowScratchDiskFormat = false;
     packages = [ ];
     moduleClosure = null;
     compression = "lz4hc";
@@ -108,8 +109,9 @@ let
   else
     import ./rescue/init-script.nix {
       inherit
-        bash cacert coreutils e2fsprogs gawk gnugrep gnused nix openssh
+        lib bash cacert coreutils e2fsprogs gawk gnugrep gnused nix openssh
         utilLinux modulesFragment;
+      allowScratchDiskFormat = fullSystem.allowScratchDiskFormat or false;
     };
   initScript = pkgs.writeShellScript "nmbl-rescue-init" (
     initScriptPrefix

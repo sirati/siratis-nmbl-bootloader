@@ -95,6 +95,8 @@ fn test_render_list_shows_generation_numbers() {
         selected_index: 99,
         countdown_remaining_secs: Some(3),
         show_kernel_params: true,
+        enable_editor: true,
+        allow_shell: true,
     };
     let mut term = new_term(80, 24);
     term.draw(|f| render_list(f, &data)).expect("draw");

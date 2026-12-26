@@ -9,8 +9,9 @@
 
 use nmbl_init::sig::{
     DOMAIN_BOOT_CONFIG, DOMAIN_BOOT_SET_ARTIFACT, DOMAIN_BOOT_SET_MANIFEST, DOMAIN_DRIVER_IMAGE,
-    DOMAIN_GEN_INITRD, DOMAIN_GEN_KERNEL, DOMAIN_GENERATION_IMAGE, DOMAIN_NETWORK_STAGE,
-    DOMAIN_PRIORITY_FILE, DOMAIN_RESCUE_SFS, DOMAIN_RESCUE_TOOLS, DOMAIN_STAGED_FRAGMENT,
+    DOMAIN_GEN_CMDLINE, DOMAIN_GEN_INITRD, DOMAIN_GEN_KERNEL, DOMAIN_GENERATION_IMAGE,
+    DOMAIN_NETWORK_STAGE, DOMAIN_PRIORITY_FILE, DOMAIN_RESCUE_SFS, DOMAIN_RESCUE_TOOLS,
+    DOMAIN_STAGED_FRAGMENT,
 };
 
 /// One selectable signing role, paired with its CLI token and the frozen
@@ -32,6 +33,10 @@ const ROLES: &[Role] = &[
     Role {
         token: "gen-initrd",
         domain: DOMAIN_GEN_INITRD,
+    },
+    Role {
+        token: "gen-cmdline",
+        domain: DOMAIN_GEN_CMDLINE,
     },
     Role {
         token: "driver-image",
@@ -97,6 +102,7 @@ mod tests {
     fn every_token_maps_to_its_frozen_const() {
         assert_eq!(domain_for("gen-kernel"), Some(DOMAIN_GEN_KERNEL));
         assert_eq!(domain_for("gen-initrd"), Some(DOMAIN_GEN_INITRD));
+        assert_eq!(domain_for("gen-cmdline"), Some(DOMAIN_GEN_CMDLINE));
         assert_eq!(domain_for("driver-image"), Some(DOMAIN_DRIVER_IMAGE));
         assert_eq!(domain_for("staged-fragment"), Some(DOMAIN_STAGED_FRAGMENT));
         assert_eq!(domain_for("priority-file"), Some(DOMAIN_PRIORITY_FILE));
@@ -125,8 +131,8 @@ mod tests {
     }
 
     #[test]
-    fn all_twelve_roles_present() {
-        assert_eq!(ROLES.len(), 12);
+    fn all_thirteen_roles_present() {
+        assert_eq!(ROLES.len(), 13);
         // Every role token must be distinct.
         for (i, a) in ROLES.iter().enumerate() {
             for b in ROLES.iter().skip(i + 1) {

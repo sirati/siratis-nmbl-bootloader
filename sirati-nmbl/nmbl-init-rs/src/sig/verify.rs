@@ -57,6 +57,8 @@ const _: () = assert!(
 pub const DOMAIN_GEN_KERNEL: &[u8] = b"nmbl:gen-kernel:v1";
 /// Domain for a generation initrd signature.
 pub const DOMAIN_GEN_INITRD: &[u8] = b"nmbl:gen-initrd:v1";
+/// Domain for a generation canonical kernel command line signature.
+pub const DOMAIN_GEN_CMDLINE: &[u8] = b"nmbl:gen-cmdline:v1";
 /// Domain for a driver-image (squashfs) signature.
 pub const DOMAIN_DRIVER_IMAGE: &[u8] = b"nmbl:driver-image:v1";
 /// Domain for a staged config-fragment signature.
@@ -302,7 +304,45 @@ pub fn ensure_generation_signed(config: &Config, generation: &Generation) -> Res
         "generation initrd",
         DOMAIN_GEN_INITRD,
     )?;
+    let canonical_cmdline = crate::boot::build_cmdline(generation, None, &config.paths.system_root);
+    verify_generation_cmdline(config, generation, &canonical_cmdline)?;
     Ok(())
+}
+
+/// Verify a generation's canonical kernel command line against its detached
+/// `<sig_dir>/cmdline<suffix>` sidecar under [`DOMAIN_GEN_CMDLINE`].
+///
+/// On signed EROFS generation-image hosts where `kernel-params` are already
+/// pinned inside the ML-DSA-verified generation EROFS (`DOMAIN_GENERATION_IMAGE`),
+/// an absent detached `cmdline<suffix>` sidecar is tolerated; if present, it is
+/// verified unconditionally. On profile hosts, the detached sidecar is required.
+pub fn verify_generation_cmdline(
+    config: &Config,
+    generation: &Generation,
+    cmdline: &str,
+) -> Result<()> {
+    let sig_dir = generation_sig_dir(config, generation)?;
+    let suffix = config.signing.sig_path_suffix.as_str();
+    let sig_path = sig_dir.join(format!("cmdline{suffix}"));
+    let is_erofs_gen = config
+        .generation_image
+        .as_ref()
+        .is_some_and(|policy| policy.enable);
+    if is_erofs_gen && !sig_path.exists() {
+        return Ok(());
+    }
+    let digest = hash::sha512_reader(cmdline.as_bytes())?;
+    let sig_bytes = fs::read(&sig_path).map_err(|source| NmblError::Io {
+        source,
+        context: format!("read sidecar {} for generation cmdline", sig_path.display()),
+    })?;
+    verify_digest_sidecar_bytes(
+        &digest,
+        "generation cmdline",
+        &sig_bytes,
+        DOMAIN_GEN_CMDLINE,
+        config,
+    )
 }
 
 /// Open `blob` read-only and verify it against `sig_path` under `domain`.
@@ -409,6 +449,9 @@ pub fn verify_generation_pinned(
         "generation initrd",
         DOMAIN_GEN_INITRD,
     )?;
+
+    let canonical_cmdline = crate::boot::build_cmdline(generation, None, &config.paths.system_root);
+    verify_generation_cmdline(config, generation, &canonical_cmdline)?;
 
     Ok(VerifiedGeneration {
         kernel_fd: kernel_file.into(),

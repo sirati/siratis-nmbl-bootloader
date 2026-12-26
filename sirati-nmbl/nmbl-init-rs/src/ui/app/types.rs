@@ -340,6 +340,8 @@ pub struct App<'a> {
     pub selected_index: usize,
     pub screen: Screen<'a>,
     pub show_kernel_params: bool,
+    pub enable_editor: bool,
+    pub allow_shell: bool,
     pub countdown_remaining_secs: Option<u64>,
     pub decision: Option<Decision>,
     /// When `Some`, painted on top of `screen` by the renderer. The

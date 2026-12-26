@@ -40,6 +40,10 @@ pub(crate) async fn dispatch_emergency_choice(
             Some(TerminalAction::Reboot)
         }
         EmergencyChoice::RawShell => {
+            if config.paths.shell.is_none() {
+                nmbl_warn!("raw shell disabled (paths.shell is unset); rebooting");
+                return Some(TerminalAction::Reboot);
+            }
             // SEAL BEFORE SPAWN (G3): cap the lock PCR + close every
             // TPM-unsealed mapper, then hand the spawn helper the
             // unforgeable witness. On a seal failure there is no `Sealed`,
@@ -55,6 +59,10 @@ pub(crate) async fn dispatch_emergency_choice(
         }
         #[cfg(feature = "pretty-shell")]
         EmergencyChoice::PrettyShell => {
+            if config.paths.shell.is_none() {
+                nmbl_warn!("pretty shell disabled (paths.shell is unset); rebooting");
+                return Some(TerminalAction::Reboot);
+            }
             match crate::policy::seal_secrets(config.tpm.require_tpm, sender).await {
                 Ok(sealed) => {
                     run_pretty_shell_choice(sealed, console, app, error_count, config).await;
