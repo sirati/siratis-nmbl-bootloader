@@ -118,6 +118,7 @@ let
       # can be pruned ONLY AFTER all replacement signatures succeed.
       nmbl_live_gen_ids=""
       nmbl_live_cmdline_files=""
+      nmbl_discovery_incomplete=no
 
       # Generation lister (FIX-48): iterate the SAME `system-<N>-link` profile
       # symlinks NixOS / systemd-boot enumerate. nullglob-guarded so an empty
@@ -128,10 +129,12 @@ let
 
         # gen-id (FIX-07): ask the SAME binary the runtime uses so the id is
         # byte-for-byte identical (canonicalize the link -> store basename).
-        # nmbl-init exits non-zero / empty on an unresolvable link; skip it.
+        # nmbl-init exits non-zero / empty on an unresolvable link; skip it and
+        # suppress stale-signature pruning so existing bootable signatures survive.
         gen_id=$(${nmblInitBin} --print-gen-id "$generation" 2>/dev/null || true)
         if [ -z "$gen_id" ]; then
           echo "  WARNING: could not compute gen-id for $generation; skipping"
+          nmbl_discovery_incomplete=yes
           continue
         fi
 
@@ -143,6 +146,7 @@ let
         gen_initrd="$top/initrd"
         if [ ! -e "$gen_kernel" ] || [ ! -e "$gen_initrd" ]; then
           echo "  WARNING: generation $gen_id missing kernel/initrd; skipping"
+          nmbl_discovery_incomplete=yes
           continue
         fi
 
@@ -195,29 +199,33 @@ let
         echo "  ✓ generation $gen_link_name ($gen_id) signed -> $sig_dir/{kernel,initrd,cmdline-$gen_link_name}${genSigSuffix}"
       done
 
-      # Prune stale cmdline sidecars inside live generation directories only
-      # after all replacement signatures have succeeded.
-      for live_id in $nmbl_live_gen_ids; do
-        sig_dir=${genSigsRootArg}/"$live_id"
-        [ -d "$sig_dir" ] || continue
-        for candidate in "$sig_dir"/cmdline "$sig_dir"/cmdline${genSigSuffix} "$sig_dir"/cmdline-*; do
-          [ -e "$candidate" ] || continue
-          cand_rel="$live_id/$(basename "$candidate")"
-          keep_cand=no
-          for live_cmd in $nmbl_live_cmdline_files; do
-            if [ "$live_cmd" = "$cand_rel" ]; then keep_cand=yes; break; fi
+      # Prune stale cmdline sidecars and removed generation dirs ONLY after all
+      # replacement signatures succeeded AND generation discovery was complete.
+      if [ "$nmbl_discovery_incomplete" = yes ]; then
+        echo "  WARNING: skipping stale signature pruning because generation discovery was incomplete"
+      else
+        for live_id in $nmbl_live_gen_ids; do
+          sig_dir=${genSigsRootArg}/"$live_id"
+          [ -d "$sig_dir" ] || continue
+          for candidate in "$sig_dir"/cmdline "$sig_dir"/cmdline${genSigSuffix} "$sig_dir"/cmdline-*; do
+            [ -e "$candidate" ] || continue
+            cand_rel="$live_id/$(basename "$candidate")"
+            keep_cand=no
+            for live_cmd in $nmbl_live_cmdline_files; do
+              if [ "$live_cmd" = "$cand_rel" ]; then keep_cand=yes; break; fi
+            done
+            if [ "$keep_cand" = no ]; then
+              rm -f "$candidate"
+            fi
           done
-          if [ "$keep_cand" = no ]; then
-            rm -f "$candidate"
-          fi
         done
-      done
+      fi
       shopt -u nullglob
 
       # Prune stale per-generation sidecar dirs for generations that no longer
       # exist, so /boot/nmbl/sigs does not accumulate across upgrades (consistent
       # with how the bootloader GCs entries for removed generations).
-      if [ -d ${genSigsRootArg} ]; then
+      if [ "$nmbl_discovery_incomplete" = no ] && [ -d ${genSigsRootArg} ]; then
         for sig_dir in ${genSigsRootArg}/*; do
           [ -d "$sig_dir" ] || continue
           existing_id=$(basename "$sig_dir")
