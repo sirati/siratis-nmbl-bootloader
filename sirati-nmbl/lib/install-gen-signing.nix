@@ -114,8 +114,10 @@ let
       echo "Signing bootable NixOS generations for the NMBL boot guard..."
       mkdir -p ${genSigsRootArg}
 
-      # Track the gen-ids we (re)signed so stale sidecar dirs can be pruned.
+      # Track the gen-ids and cmdline sidecars we (re)signed so stale sidecars
+      # can be pruned ONLY AFTER all replacement signatures succeed.
       nmbl_live_gen_ids=""
+      nmbl_live_cmdline_files=""
 
       # Generation lister (FIX-48): iterate the SAME `system-<N>-link` profile
       # symlinks NixOS / systemd-boot enumerate. nullglob-guarded so an empty
@@ -161,29 +163,54 @@ let
         done
 
         if [ "$already_signed" = no ]; then
-          rm -f "$sig_dir"/cmdline "$sig_dir"/cmdline${genSigSuffix} "$sig_dir"/cmdline-*
           echo "  Signing generation $gen_id (kernel + initrd)..."
           ${signer.sign {
             domain = "gen-kernel";
-            out = ''"$sig_dir/kernel${genSigSuffix}"'';
+            out = ''"$sig_dir/.kernel${genSigSuffix}.tmp"'';
             input = ''"$gen_kernel"'';
           }}
           ${signer.sign {
             domain = "gen-initrd";
-            out = ''"$sig_dir/initrd${genSigSuffix}"'';
+            out = ''"$sig_dir/.initrd${genSigSuffix}.tmp"'';
             input = ''"$gen_initrd"'';
           }}
+          mv -f "$sig_dir/.kernel${genSigSuffix}.tmp" "$sig_dir/kernel${genSigSuffix}"
+          mv -f "$sig_dir/.initrd${genSigSuffix}.tmp" "$sig_dir/initrd${genSigSuffix}"
           nmbl_live_gen_ids="$nmbl_live_gen_ids $gen_id"
         fi
 
+        # Stage replacement cmdline and signature to temporary files and move
+        # them into place atomically so an interrupted signing run never
+        # deletes existing bootable generations' command-line signatures.
         echo "  Signing cmdline for $gen_link_name ($gen_id)..."
-        ${nmblInitBin} --print-canonical-cmdline "$generation" > "$sig_dir/cmdline-$gen_link_name"
+        ${nmblInitBin} --print-canonical-cmdline "$generation" > "$sig_dir/.cmdline-$gen_link_name.tmp"
         ${signer.sign {
           domain = "gen-cmdline";
-          out = ''"$sig_dir/cmdline-$gen_link_name${genSigSuffix}"'';
-          input = ''"$sig_dir/cmdline-$gen_link_name"'';
+          out = ''"$sig_dir/.cmdline-$gen_link_name${genSigSuffix}.tmp"'';
+          input = ''"$sig_dir/.cmdline-$gen_link_name.tmp"'';
         }}
+        mv -f "$sig_dir/.cmdline-$gen_link_name.tmp" "$sig_dir/cmdline-$gen_link_name"
+        mv -f "$sig_dir/.cmdline-$gen_link_name${genSigSuffix}.tmp" "$sig_dir/cmdline-$gen_link_name${genSigSuffix}"
+        nmbl_live_cmdline_files="$nmbl_live_cmdline_files $gen_id/cmdline-$gen_link_name $gen_id/cmdline-$gen_link_name${genSigSuffix}"
         echo "  ✓ generation $gen_link_name ($gen_id) signed -> $sig_dir/{kernel,initrd,cmdline-$gen_link_name}${genSigSuffix}"
+      done
+
+      # Prune stale cmdline sidecars inside live generation directories only
+      # after all replacement signatures have succeeded.
+      for live_id in $nmbl_live_gen_ids; do
+        sig_dir=${genSigsRootArg}/"$live_id"
+        [ -d "$sig_dir" ] || continue
+        for candidate in "$sig_dir"/cmdline "$sig_dir"/cmdline${genSigSuffix} "$sig_dir"/cmdline-*; do
+          [ -e "$candidate" ] || continue
+          cand_rel="$live_id/$(basename "$candidate")"
+          keep_cand=no
+          for live_cmd in $nmbl_live_cmdline_files; do
+            if [ "$live_cmd" = "$cand_rel" ]; then keep_cand=yes; break; fi
+          done
+          if [ "$keep_cand" = no ]; then
+            rm -f "$candidate"
+          fi
+        done
       done
       shopt -u nullglob
 
