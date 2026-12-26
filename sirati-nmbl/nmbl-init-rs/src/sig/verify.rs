@@ -316,14 +316,39 @@ pub fn ensure_generation_signed(config: &Config, generation: &Generation) -> Res
 /// pinned inside the ML-DSA-verified generation EROFS (`DOMAIN_GENERATION_IMAGE`),
 /// an absent detached `cmdline<suffix>` sidecar is tolerated; if present, it is
 /// verified unconditionally. On profile hosts, the detached sidecar is required.
+/// Resolve the per-link cmdline sidecar path for `generation`.
+///
+/// Keyed by profile-link basename (`cmdline-<profile-link><suffix>`) whenever
+/// `profile_link != toplevel` so two generations sharing the same toplevel
+/// (`gen_id`) keep independent signatures for their distinct `init=<link>/init`
+/// command lines. Falls back to `cmdline<suffix>` only when no per-link file
+/// exists and a generic sidecar does (e.g. stage1-store active slot).
+pub fn resolve_cmdline_sidecar_path(
+    config: &Config,
+    generation: &Generation,
+) -> Result<std::path::PathBuf> {
+    let sig_dir = generation_sig_dir(config, generation)?;
+    let suffix = config.signing.sig_path_suffix.as_str();
+    let profile_sidecar = generation
+        .profile_link
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty() && generation.profile_link != generation.toplevel)
+        .map(|name| sig_dir.join(format!("cmdline-{name}{suffix}")));
+    let generic_sidecar = sig_dir.join(format!("cmdline{suffix}"));
+    Ok(match profile_sidecar {
+        Some(per_link) if per_link.exists() => per_link,
+        Some(per_link) if !generic_sidecar.exists() => per_link,
+        _ => generic_sidecar,
+    })
+}
+
 pub fn verify_generation_cmdline(
     config: &Config,
     generation: &Generation,
     cmdline: &str,
 ) -> Result<()> {
-    let sig_dir = generation_sig_dir(config, generation)?;
-    let suffix = config.signing.sig_path_suffix.as_str();
-    let sig_path = sig_dir.join(format!("cmdline{suffix}"));
+    let sig_path = resolve_cmdline_sidecar_path(config, generation)?;
     let is_erofs_gen = config
         .generation_image
         .as_ref()

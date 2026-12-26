@@ -238,3 +238,110 @@ fn tampered_domain_tag_rejected() {
         }
     ));
 }
+
+/// Duplicate-toplevel regression test: two distinct NixOS profile links
+/// (`system-41-link`, `system-42-link`) pointing to the SAME store toplevel
+/// share `<gen-id>` but have distinct `init=<profile-link>/init` cmdlines.
+/// Each must resolve its own per-link cmdline sidecar so signing generation 42
+/// never overwrites generation 41's cmdline signature, and cross-swapping
+/// sidecars between them must fail verification.
+#[test]
+fn duplicate_toplevel_profile_links_have_distinct_cmdline_sidecars() {
+    use crate::boot::{build_cmdline, canonical_cmdline_for_path};
+    use crate::config::Config;
+    use crate::generations::Generation;
+    use crate::sig::verify::{DOMAIN_GEN_CMDLINE, resolve_cmdline_sidecar_path};
+    use crate::util::hash;
+    use std::os::unix::fs::symlink;
+    use std::path::Path;
+    use tempfile::TempDir;
+
+    let tmp = TempDir::new().unwrap();
+    let boot = tmp.path().join("boot");
+    let profiles = tmp.path().join("nix/var/nix/profiles");
+    let toplevel = tmp.path().join("nix/store/aaaa1111-nixos-system-26.05");
+    std::fs::create_dir_all(&boot).unwrap();
+    std::fs::create_dir_all(&profiles).unwrap();
+    std::fs::create_dir_all(&toplevel).unwrap();
+    std::fs::write(toplevel.join("kernel-params"), "loglevel=4 quiet\n").unwrap();
+    std::fs::write(toplevel.join("init"), "#!/bin/sh\n").unwrap();
+
+    let link41 = profiles.join("system-41-link");
+    let link42 = profiles.join("system-42-link");
+    symlink(&toplevel, &link41).unwrap();
+    symlink(&toplevel, &link42).unwrap();
+
+    let mut cfg =
+        toml::from_str::<Config>("[paths]\nshell = \"/bin/sh\"\n[signing]\nenable = true\n")
+            .unwrap();
+    cfg.runtime_boot_mountpoint = Some(boot.clone());
+
+    let mk_gen = |number: u64, link: &Path| Generation {
+        number,
+        profile_link: link.to_path_buf(),
+        toplevel: toplevel.clone(),
+        kernel: toplevel.join("kernel"),
+        initrd: toplevel.join("initrd"),
+        init_path: link.join("init"),
+        kernel_params: vec!["loglevel=4".into(), "quiet".into()],
+        label: String::new(),
+    };
+    let g41 = mk_gen(41, &link41);
+    let g42 = mk_gen(42, &link42);
+
+    let sig41_path = resolve_cmdline_sidecar_path(&cfg, &g41).unwrap();
+    let sig42_path = resolve_cmdline_sidecar_path(&cfg, &g42).unwrap();
+    assert_ne!(sig41_path, sig42_path);
+    assert!(sig41_path.ends_with("aaaa1111-nixos-system-26.05/cmdline-system-41-link.sig"));
+    assert!(sig42_path.ends_with("aaaa1111-nixos-system-26.05/cmdline-system-42-link.sig"));
+
+    // Sign each generation's canonical cmdline independently under DOMAIN_GEN_CMDLINE.
+    let cmd41 = canonical_cmdline_for_path(&link41).unwrap();
+    let cmd42 = canonical_cmdline_for_path(&link42).unwrap();
+    assert_ne!(cmd41, cmd42);
+    assert_eq!(cmd41, build_cmdline(&g41, None, Path::new("/")));
+    assert_eq!(cmd42, build_cmdline(&g42, None, Path::new("/")));
+
+    let signer = TestSigner::new(AlgId::MlDsa65, 21);
+    let keys = [signer.baked_key()];
+    let d41 = hash::sha512_reader(cmd41.as_bytes()).unwrap();
+    let d42 = hash::sha512_reader(cmd42.as_bytes()).unwrap();
+    let sc41_bytes = signer.sidecar_bytes(&d41, DOMAIN_GEN_CMDLINE, 0);
+    let sc42_bytes = signer.sidecar_bytes(&d42, DOMAIN_GEN_CMDLINE, 0);
+
+    std::fs::create_dir_all(sig41_path.parent().unwrap()).unwrap();
+    std::fs::write(&sig41_path, &sc41_bytes).unwrap();
+    std::fs::write(&sig42_path, &sc42_bytes).unwrap();
+
+    // Both generations resolve their own sidecar and verify cleanly.
+    let sc41 = SigSidecar::parse(&std::fs::read(&sig41_path).unwrap()).unwrap();
+    let sc42 = SigSidecar::parse(&std::fs::read(&sig42_path).unwrap()).unwrap();
+    verify_digest(
+        &d41,
+        DOMAIN_GEN_CMDLINE,
+        &sc41,
+        &keys,
+        VerifyPolicy::Enforce,
+    )
+    .unwrap();
+    verify_digest(
+        &d42,
+        DOMAIN_GEN_CMDLINE,
+        &sc42,
+        &keys,
+        VerifyPolicy::Enforce,
+    )
+    .unwrap();
+
+    // Cross-offering generation 42's sidecar for generation 41's cmdline MUST fail.
+    assert!(
+        verify_digest(
+            &d41,
+            DOMAIN_GEN_CMDLINE,
+            &sc42,
+            &keys,
+            VerifyPolicy::Enforce
+        )
+        .is_err()
+    );
+}

@@ -147,29 +147,43 @@ let
         # Sidecar dir on the writable boot FS — EXACTLY where
         # src/sig/scan.rs::resolve_sig_sidecar looks:
         #   <boot>/nmbl/sigs/<gen-id>/{kernel,initrd}<sigPathSuffix>
+        #   <boot>/nmbl/sigs/<gen-id>/cmdline-<profile-link><sigPathSuffix>
+        # Keying the cmdline sidecar by profile-link basename ensures two
+        # distinct generations pointing to the same toplevel (same gen-id)
+        # never overwrite each other's `init=<profile-link>/init` signature.
         sig_dir=${genSigsRootArg}/"$gen_id"
         mkdir -p "$sig_dir"
+        gen_link_name=$(basename "$generation")
 
-        echo "  Signing generation $gen_id (kernel + initrd + cmdline)..."
-        ${nmblInitBin} --print-canonical-cmdline "$generation" > "$sig_dir/cmdline"
-        ${signer.sign {
-          domain = "gen-kernel";
-          out = ''"$sig_dir/kernel${genSigSuffix}"'';
-          input = ''"$gen_kernel"'';
-        }}
-        ${signer.sign {
-          domain = "gen-initrd";
-          out = ''"$sig_dir/initrd${genSigSuffix}"'';
-          input = ''"$gen_initrd"'';
-        }}
+        already_signed=no
+        for live_id in $nmbl_live_gen_ids; do
+          if [ "$live_id" = "$gen_id" ]; then already_signed=yes; break; fi
+        done
+
+        if [ "$already_signed" = no ]; then
+          rm -f "$sig_dir"/cmdline "$sig_dir"/cmdline${genSigSuffix} "$sig_dir"/cmdline-*
+          echo "  Signing generation $gen_id (kernel + initrd)..."
+          ${signer.sign {
+            domain = "gen-kernel";
+            out = ''"$sig_dir/kernel${genSigSuffix}"'';
+            input = ''"$gen_kernel"'';
+          }}
+          ${signer.sign {
+            domain = "gen-initrd";
+            out = ''"$sig_dir/initrd${genSigSuffix}"'';
+            input = ''"$gen_initrd"'';
+          }}
+          nmbl_live_gen_ids="$nmbl_live_gen_ids $gen_id"
+        fi
+
+        echo "  Signing cmdline for $gen_link_name ($gen_id)..."
+        ${nmblInitBin} --print-canonical-cmdline "$generation" > "$sig_dir/cmdline-$gen_link_name"
         ${signer.sign {
           domain = "gen-cmdline";
-          out = ''"$sig_dir/cmdline${genSigSuffix}"'';
-          input = ''"$sig_dir/cmdline"'';
+          out = ''"$sig_dir/cmdline-$gen_link_name${genSigSuffix}"'';
+          input = ''"$sig_dir/cmdline-$gen_link_name"'';
         }}
-        echo "  ✓ generation $gen_id signed -> $sig_dir/{kernel,initrd,cmdline}${genSigSuffix}"
-
-        nmbl_live_gen_ids="$nmbl_live_gen_ids $gen_id"
+        echo "  ✓ generation $gen_link_name ($gen_id) signed -> $sig_dir/{kernel,initrd,cmdline-$gen_link_name}${genSigSuffix}"
       done
       shopt -u nullglob
 

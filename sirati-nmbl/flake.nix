@@ -724,11 +724,11 @@
         };
       keyCommandEvalCheck = pkgs.runCommand "nmbl-key-command-eval-check" { } ''
         script=${keyCommandEvalConfig.config.system.build.installBootLoader}
-        # Three generation-key signatures (kernel, initrd, external config)
+        # Four generation-key signatures (kernel, initrd, cmdline, external config)
         # and one driver-image signature, each with its own command run.
-        test "$(grep -c "nix-secrets pipe-secret 'nmbl gen key'" "$script")" = 3
+        test "$(grep -c "nix-secrets pipe-secret 'nmbl gen key'" "$script")" = 4
         test "$(grep -c "nix-secrets pipe-secret nmbl-image-key" "$script")" = 1
-        test "$(grep -c -- '--key-stdin' "$script")" = 4
+        test "$(grep -c -- '--key-stdin' "$script")" = 5
         if grep -E -- '--key [^-]' "$script" | grep -v sbsign | grep -q nmbl-sign; then
           echo "installer still passes an ML-DSA key file" >&2; exit 1
         fi
