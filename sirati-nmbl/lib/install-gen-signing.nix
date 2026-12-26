@@ -121,11 +121,18 @@ let
       nmbl_discovery_incomplete=no
 
       # Generation lister (FIX-48): iterate the SAME `system-<N>-link` profile
-      # symlinks NixOS / systemd-boot enumerate. nullglob-guarded so an empty
-      # profiles dir is a clean skip, not a literal `system-*-link` path.
-      shopt -s nullglob
-      for generation in ${installProfilesDir}/system-*-link; do
-        [ -L "$generation" ] || continue
+      # symlinks NixOS / systemd-boot enumerate. Fail closed if the profile
+      # directory is unreadable or yields zero generations so stale-signature
+      # pruning never wipes existing bootable signatures on enumeration failure.
+      nmbl_discovered_count=0
+      if [ ! -d ${lib.escapeShellArg installProfilesDir} ] || [ ! -r ${lib.escapeShellArg installProfilesDir} ]; then
+        echo "  WARNING: profile directory ${installProfilesDir} is unavailable; skipping stale signature pruning"
+        nmbl_discovery_incomplete=yes
+      else
+        shopt -s nullglob
+        for generation in ${installProfilesDir}/system-*-link; do
+          [ -L "$generation" ] || continue
+          nmbl_discovered_count=$((nmbl_discovered_count + 1))
 
         # gen-id (FIX-07): ask the SAME binary the runtime uses so the id is
         # byte-for-byte identical (canonicalize the link -> store basename).
@@ -197,7 +204,12 @@ let
         mv -f "$sig_dir/.cmdline-$gen_link_name${genSigSuffix}.tmp" "$sig_dir/cmdline-$gen_link_name${genSigSuffix}"
         nmbl_live_cmdline_files="$nmbl_live_cmdline_files $gen_id/cmdline-$gen_link_name $gen_id/cmdline-$gen_link_name${genSigSuffix}"
         echo "  ✓ generation $gen_link_name ($gen_id) signed -> $sig_dir/{kernel,initrd,cmdline-$gen_link_name}${genSigSuffix}"
-      done
+        done
+        if [ "$nmbl_discovered_count" -eq 0 ] || [ -z "$nmbl_live_gen_ids" ]; then
+          echo "  WARNING: no bootable system profile links discovered under ${installProfilesDir}; skipping stale signature pruning"
+          nmbl_discovery_incomplete=yes
+        fi
+      fi
 
       # Prune stale cmdline sidecars and removed generation dirs ONLY after all
       # replacement signatures succeeded AND generation discovery was complete.
