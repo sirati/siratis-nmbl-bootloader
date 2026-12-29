@@ -11,9 +11,11 @@
 #   cfg.activation.prependCpios       - uncompressed cpio archives prepended to it
 #   cfg.activation.assertions         - NixOS assertions
 
-{ config, lib, pkgs, ... }:
+{ config, lib, pkgs, options, ... }:
 
 let
+  hasScriptedInitrd = options.boot.initrd.systemd.enable.visible or true;
+  initrdSystemd = if hasScriptedInitrd then config.boot.initrd.systemd.enable else true;
   act = config.boot.nmbl.activation;
   fileSystems = builtins.attrValues config.fileSystems;
 
@@ -450,58 +452,62 @@ in
       "Computed NixOS assertions about the activation configuration.";
   };
 
-  config = {
-    boot.nmbl.activation = {
-      inherit activationBlocks extraKernelModules extraContents prependCpios;
-      assertions = computedAssertions;
-    };
-    # Surface activation assertions through the standard NixOS mechanism so
-    # they fail nixos-rebuild and our nmblAssertionCheck derivation alike.
-    assertions = computedAssertions;
-
-    # Auto-wire the post-kexec NixOS stage-1 to consume NMBL's injected
-    # passphrase. `mkDefault` lets operators override either value
-    # explicitly without conflict. Setting `passToStage1 = null` on the
-    # activation entry skips it from `injectedLuks`, so no auto-wiring
-    # is emitted for that device.
-    #
-    # `fallbackToPassword` is only meaningful under scripted stage 1
-    # (systemd stage 1 implies it and rejects an explicit setting via
-    # an assertion in nixpkgs' luksroot.nix), so we only set it when
-    # systemd stage 1 is disabled.
-    boot.initrd.luks.devices = lib.mkMerge (map (l: {
-      ${l.name} = {
-        keyFile = lib.mkDefault l.passToStage1;
-      } // lib.optionalAttrs (!config.boot.initrd.systemd.enable) {
-        fallbackToPassword = lib.mkDefault true;
+  config = lib.mkMerge ([
+    {
+      boot.nmbl.activation = {
+        inherit activationBlocks extraKernelModules extraContents prependCpios;
+        assertions = computedAssertions;
       };
-    }) injectedLuks);
+      # Surface activation assertions through the standard NixOS mechanism so
+      # they fail nixos-rebuild and our nmblAssertionCheck derivation alike.
+      assertions = computedAssertions;
 
+      # Auto-wire the post-kexec NixOS stage-1 to consume NMBL's injected
+      # passphrase. `mkDefault` lets operators override either value
+      # explicitly without conflict. Setting `passToStage1 = null` on the
+      # activation entry skips it from `injectedLuks`, so no auto-wiring
+      # is emitted for that device.
+      #
+      # `fallbackToPassword` is only meaningful under scripted stage 1
+      # (systemd stage 1 implies it and rejects an explicit setting via
+      # an assertion in nixpkgs' luksroot.nix), so we only set it when
+      # systemd stage 1 is disabled.
+      boot.initrd.luks.devices = lib.mkMerge (map (l: {
+        ${l.name} = {
+          keyFile = lib.mkDefault l.passToStage1;
+        } // lib.optionalAttrs (!initrdSystemd) {
+          fallbackToPassword = lib.mkDefault true;
+        };
+      }) injectedLuks);
+
+      # systemd-stage-1 cleanup: a oneshot that runs after cryptsetup
+      # targets have completed but before initrd-switch-root. The unit
+      # also Requires=cryptsetup.target so it definitely fires after the
+      # injected keyfile has done its job.
+      boot.initrd.systemd.services = lib.mkIf (injectedPaths != [ ]) {
+        nmbl-wipe-injected-keys = {
+          description = "Wipe NMBL-injected LUKS keyfiles from initrd tmpfs";
+          wantedBy = [ "initrd.target" ];
+          after = [ "cryptsetup.target" ];
+          before = [ "initrd-switch-root.target" "sysroot.mount" ];
+          unitConfig.DefaultDependencies = false;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+          script = wipeShellScript;
+        };
+      };
+    }
+  ] ++ lib.optionals hasScriptedInitrd [
     # Scripted stage-1 cleanup: runs after LUKS unlock, before pivot.
     # systemd stage 1 rejects any non-empty `postDeviceCommands` via a
-    # fatal assertion in nixpkgs' stage-1 module, so gate this on the
-    # scripted-stage-1 path only.
-    boot.initrd.postDeviceCommands = lib.mkIf
-      (injectedPaths != [ ] && !config.boot.initrd.systemd.enable)
-      wipeShellScript;
-
-    # systemd-stage-1 cleanup: a oneshot that runs after cryptsetup
-    # targets have completed but before initrd-switch-root. The unit
-    # also Requires=cryptsetup.target so it definitely fires after the
-    # injected keyfile has done its job.
-    boot.initrd.systemd.services = lib.mkIf (injectedPaths != [ ]) {
-      nmbl-wipe-injected-keys = {
-        description = "Wipe NMBL-injected LUKS keyfiles from initrd tmpfs";
-        wantedBy = [ "initrd.target" ];
-        after = [ "cryptsetup.target" ];
-        before = [ "initrd-switch-root.target" "sysroot.mount" ];
-        unitConfig.DefaultDependencies = false;
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-        };
-        script = wipeShellScript;
-      };
-    };
-  };
+    # fatal assertion in nixpkgs' stage-1 module, and NixOS 27.05 removes
+    # the option altogether, so emit it only when scripted stage 1 exists.
+    {
+      boot.initrd.postDeviceCommands = lib.mkIf
+        (injectedPaths != [ ] && !initrdSystemd)
+        wipeShellScript;
+    }
+  ]);
 }

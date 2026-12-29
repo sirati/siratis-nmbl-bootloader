@@ -25,10 +25,11 @@
 # Either way the file is removed after a successful import so no pre-boot
 # artifact lingers.
 
-{ config, lib, pkgs, nmblSign ? null, ... }:
+{ config, lib, pkgs, options, nmblSign ? null, ... }:
 
 let
-  initrdSystemd = config.boot.initrd.systemd.enable;
+  hasScriptedInitrd = options.boot.initrd.systemd.enable.visible or true;
+  initrdSystemd = if hasScriptedInitrd then config.boot.initrd.systemd.enable else true;
 
   # Where the scripted-initrd hook stashes the transcript inside the
   # booted root so it survives switch-root; the stage-2 unit reads it back
@@ -68,7 +69,7 @@ let
   importBin = "${logImport}/bin/nmbl-log-import";
 in
 {
-  config = lib.mkIf config.boot.nmbl.enable (lib.mkMerge [
+  config = lib.mkIf config.boot.nmbl.enable (lib.mkMerge ([
     {
       assertions = [ {
         assertion = nmblSign != null;
@@ -100,7 +101,9 @@ in
     })
 
     # --- scripted initrd: carry the file across switch-root, then import
-    # in stage 2 once journald exists. ---
+    # in stage 2 once journald exists. NixOS 27.05 removed scripted initrd
+    # and `boot.initrd.postMountCommands`, so omit this block when absent. ---
+  ] ++ lib.optionals hasScriptedInitrd [
     (lib.mkIf (!initrdSystemd) {
       # Runs after the root fs is mounted at /mnt-root, before switch-root,
       # while the initramfs /nmbl-log/nmbl.log is still reachable. The file
@@ -124,5 +127,5 @@ in
         };
       };
     })
-  ]);
+  ]));
 }

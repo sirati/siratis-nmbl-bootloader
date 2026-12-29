@@ -1,6 +1,8 @@
-{ config, lib, pkgs, utils, ... }:
+{ config, lib, pkgs, options, utils, ... }:
 
 let
+  hasScriptedInitrd = options.boot.initrd.systemd.enable.visible or true;
+  initrdSystemd = if hasScriptedInitrd then config.boot.initrd.systemd.enable else true;
   cfg = config.boot.nmbl.generationImage;
   signing = config.boot.nmbl.signing;
   matching = lib.filter (fs: fs.mountPoint == cfg.mountPoint) (
@@ -157,7 +159,7 @@ in
           message = "the signed generation image filesystem must be loop-backed EROFS";
         }
         {
-          assertion = config.boot.initrd.systemd.enable;
+          assertion = initrdSystemd;
           message = "boot.nmbl.generationImage requires the systemd initrd for verified post-kexec mounting";
         }
         {
